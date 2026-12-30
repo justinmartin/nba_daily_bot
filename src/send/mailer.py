@@ -4,6 +4,7 @@ import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
+from email.utils import formataddr
 from src.config import Config
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ def send_mail(html_body: str, subject: str, images=None):
         # « related » quand le mail embarque des images (cid:…), sinon « alternative »
         msg = MIMEMultipart("related" if images else "alternative")
         msg["Subject"] = subject
-        msg["From"] = cfg.MAIL_SMTP_USER
+        msg["From"] = formataddr(("NBA Daily", cfg.MAIL_SMTP_USER))  # le nom en gras dans la notification
         msg["To"] = ", ".join(recipients)  # Affiche tous les destinataires dans l'en-tête
 
         if images:

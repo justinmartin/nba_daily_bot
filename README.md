@@ -1,6 +1,6 @@
 # 🏀 NBA Daily Bot
 
-Le récap NBA de la nuit, en français, dans ta boîte mail chaque matin vers 7 h 45 (heure de Paris).
+Le récap NBA de la nuit, en français, dans ta boîte mail 30 minutes après la fin du dernier match.
 
 ## Ce qu'il y a dans le mail
 
@@ -28,11 +28,15 @@ Si l'IA ne répond pas, le mail part quand même, avec un court résumé de repl
 
 Tout passe par GitHub Actions (`.github/workflows/nba-daily.yml`) :
 
-- Les tâches planifiées de GitHub partent avec **des heures de retard le matin** (4 à 6 h constatées), mais à peu près à l'heure le soir. Le workflow se déclenche donc toutes les heures en soirée (`23 19-23`, UTC). Le premier run **attend sur place** (5 h 40 au plus, un run GitHub étant limité à 6 h), puis **se relance lui-même** : un « relais » lancé par l'API démarre tout de suite, contrairement à une tâche planifiée. La chaîne continue jusqu'à **7 h 40 à Paris**, puis le récap est préparé et envoyé.
-- Les déclenchements du matin (`23 0-6`) servent de filet de sécurité : si rien n'est parti à 7 h 40, le premier qui démarre envoie tout de suite.
+- **C'est la fin du dernier match qui déclenche le récap**, pas l'horloge (`scripts/wait_games.py`). Le workflow surveille le tableau d'ESPN toutes les 3 minutes. Quand tous les matchs sont terminés, il attend **30 minutes**, le temps que les récits sortent (médiane 19 min, 87 % parus à 30 min, mesuré sur 108 matchs), puis il envoie. Prolongations et matchs retardés décalent l'envoi, les matchs reportés sont ignorés.
+- Garde-fous : jamais avant **6 h 30**, 7 h 40 s'il n'y a pas de match ou si ESPN ne répond pas, 10 h 30 au plus tard si un match ne se termine pas.
+- Les tâches planifiées de GitHub partent avec **des heures de retard le matin** (4 à 6 h constatées), mais à peu près à l'heure le soir. Le workflow se déclenche donc toutes les heures en soirée (`23 19-23`, UTC), surveille sur place, puis **se relance lui-même** avant la limite de 6 h de GitHub : un « relais » lancé par l'API démarre tout de suite, contrairement à une tâche planifiée.
+- Les déclenchements du matin (`23 0-6`) servent de filet de sécurité : si rien n'est parti, le premier qui démarre prend la suite.
 - Un seul run à la fois (`concurrency`). Une marque « déjà envoyé » (`actions/cache`, une clé par jour) arrête les doublons en quelques secondes.
 - L'heure de Paris est calculée à chaque run, ce qui gère tout seul le passage à l'heure d'été ou d'hiver.
 - Un lancement à la main (Actions → NBA Daily Newsletter → Run workflow, case « relais » décochée) envoie le mail **tout de suite**.
+- **La notification sur le téléphone** (`src/send/notif.py`) : « NBA Daily » en expéditeur, la perf de la nuit en objet (après un 🏀), les scores en aperçu, les matchs les plus serrés d'abord.
+- Tests : `python -m unittest discover tests`.
 - En cas d'échec, un mail d'alerte part aux destinataires (`.github/scripts/notify_failure.py`).
 - Un job `keepalive` empêche GitHub de désactiver le workflow après 60 jours sans commit.
 

@@ -8,6 +8,7 @@ from src.fetch.schedule import get_upcoming_games
 from src.model.hf_client import generate
 import os
 from src.send.mailer import send_mail
+from src.send import notif
 from src.fetch.players import get_night, rank
 from src.fetch.news import fetch_news, fetch_night_links
 from src.fetch.articles import fetch_articles, night_window
@@ -198,7 +199,8 @@ def send_schedule_only(target, dry_run=False):
         f"Pas de match cette nuit. {len(upcoming)} match(s) au programme ce soir : "
         "retrouvez les horaires et diffuseurs ci-dessous, ainsi que les dernières news."
     )
-    html = render_email(summary, news, upcoming_games=upcoming, teams=extras.get_teams())
+    first = " · ".join(f"{g.game_time_fr} {g.away_team} – {g.home_team}" for g in upcoming if g.game_status != 3)
+    html = render_email(summary, news, upcoming_games=upcoming, teams=extras.get_teams(), preview=first)
 
     os.makedirs("out", exist_ok=True)
     output_file = f"out/newsletter_{target}_schedule.html"
@@ -209,7 +211,7 @@ def send_schedule_only(target, dry_run=False):
     if dry_run:
         logger.info("⏭️ Dry run mode - skipping email send")
         return
-    send_mail(html, f"NBA Daily — Programme du {today}")
+    send_mail(html, f"Ce soir : {len(upcoming)} match{'s' if len(upcoming) > 1 else ''} NBA au programme")
     logger.info(f"✅ Email sent to {cfg.NEWS_RECIPIENT}")
 
 def run(dry_run=False):
@@ -317,7 +319,7 @@ def run(dry_run=False):
         logger.info("🎨 Rendering newsletter HTML...")
         html = render_email(summary, news, all_top_performers, games, organized_games, top_10_video, upcoming,
                             teams=teams, links=links, videos=videos, nightly_video=nightly_video, tt_nightly=extras.trashtalk_nightly(tt),
-                            perf_img="cid:perf" if perf_png else None, header_imgs=header_imgs)
+                            perf_img="cid:perf" if perf_png else None, header_imgs=header_imgs, preview=notif.preview(organized_games))
         
         os.makedirs("out", exist_ok=True)  # Crée le dossier out/ si inexistant
         output_file = f"out/newsletter_{target}.html"
@@ -335,7 +337,7 @@ def run(dry_run=False):
         if not dry_run:
             try:
                 logger.info("📧 Sending email...")
-                send_mail(html, f"NBA Daily — {target}", images=images or None)
+                send_mail(html, notif.subject(all_top_performers, len(games)), images=images or None)
                 logger.info(f"✅ Email sent to {cfg.NEWS_RECIPIENT}")
             except Exception as e:
                 logger.error(f"❌ Failed to send email: {e}")

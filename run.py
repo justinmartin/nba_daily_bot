@@ -38,7 +38,7 @@ def main():
             import traceback
             traceback.print_exc()
             print(f"{'='*60}\n")
-            sys.exit(0)
+            sys.exit(1)  # le run GitHub échoue : pas marqué « envoyé », mail d'alerte, nouvel essai au déclenchement suivant
         
     elif mode == "schedule":
         print("⏰ Starting SCHEDULED MODE (runs daily)")

@@ -2,17 +2,17 @@ name: 🏀 NBA Daily Newsletter
 
 on:
   schedule:
-    # Objectif : mail à 7 h 45 à Paris. Les tâches planifiées de GitHub partent avec des heures de retard le matin
-    # (4 à 6 h constatées), mais à l'heure le soir. Le run du soir attend donc sur place (5 h 40 au plus, un run
-    # GitHub est limité à 6 h), puis se relance lui-même (« relais » : un lancement manuel démarre tout de suite)
-    # jusqu'à 7 h 40, prépare le récap et l'envoie. Les déclenchements du matin servent de filet de sécurité.
+    # Objectif : le mail part 30 min après la fin du dernier match de la nuit (scripts/wait_games.py).
+    # Les tâches planifiées de GitHub partent avec des heures de retard le matin (4 à 6 h constatées), mais à
+    # l'heure le soir. Le run du soir surveille donc les matchs sur place, puis se relance lui-même (« relais » : un
+    # lancement manuel démarre tout de suite) avant la limite de 6 h de GitHub. Ceux du matin : filet de sécurité.
     - cron: '23 19-23 * * *'
     - cron: '23 0-6 * * *'
 
   workflow_dispatch:
     inputs:
       relay:
-        description: "Relais automatique (attendre 7 h 40). Laisser décoché pour envoyer tout de suite."
+        description: "Relais automatique (attendre la fin des matchs). Laisser décoché pour envoyer tout de suite."
         type: boolean
         default: false
 
@@ -42,38 +42,15 @@ jobs:
           key: nba-sent-${{ steps.day.outputs.today }}
           lookup-only: true
 
-      - name: ⏰ Attendre 7 h 40 à Paris
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v5
+
+      - name: 🏁 Attendre la fin du dernier match, puis 30 min
         id: gate
         env:
           MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.relay }}
           SENT_TODAY: ${{ steps.sent_today.outputs.cache-hit == 'true' }}
-        run: |
-          go=false; relay=false
-          if [ "$MANUAL" = "true" ]; then
-            go=true
-          else
-            now=$(date +%s)
-            today740=$(TZ=Europe/Paris date -d "today 07:40" +%s)
-            if [ "$now" -lt "$today740" ]; then target=$today740
-            elif [ "$SENT_TODAY" != "true" ]; then target=$now            # en retard et pas encore envoyé : tout de suite
-            else target=$(TZ=Europe/Paris date -d "tomorrow 07:40" +%s)
-            fi
-            wait=$((target - now))
-            if [ "$wait" -gt 43200 ]; then
-              echo "Envoi dans plus de 12 h : rien à faire, les déclenchements du soir s'en chargeront."
-            elif [ "$wait" -le 20400 ]; then
-              if [ "$wait" -gt 0 ]; then echo "Attente de $((wait / 60)) min…"; sleep "$wait"; fi
-              go=true
-            else
-              nap=$((wait - 20000)); [ "$nap" -gt 20400 ] && nap=20400
-              echo "Envoi dans $((wait / 60)) min : attente de $((nap / 60)) min puis relais."
-              sleep "$nap"
-              relay=true
-            fi
-          fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-          echo "relay=$relay" >> "$GITHUB_OUTPUT"
-          echo "today=$(TZ=Europe/Paris date +%F)" >> "$GITHUB_OUTPUT"
+        run: python3 -u scripts/wait_games.py
 
       - name: 🔂 Relais
         if: steps.gate.outputs.relay == 'true'
@@ -88,10 +65,6 @@ jobs:
         with:
           path: .sent
           key: nba-sent-${{ steps.gate.outputs.today }}
-
-      - name: 📥 Checkout repository
-        if: steps.gate.outputs.go == 'true' && steps.sent.outputs.cache-hit != 'true'
-        uses: actions/checkout@v5
 
       - name: 🐍 Setup Python 3.11
         if: steps.gate.outputs.go == 'true' && steps.sent.outputs.cache-hit != 'true'

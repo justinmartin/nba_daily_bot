@@ -311,7 +311,7 @@ def _outlook_lock(html):
 
 
 def render_email(summary_text, news, top_performers=None, games=None, organized_games=None, top_10_video=None, upcoming_games=None,
-                 teams=None, links=None, videos=None, nightly_video=None, tt_nightly=None, perf_img=None, header_imgs=None):
+                 teams=None, links=None, videos=None, nightly_video=None, tt_nightly=None, perf_img=None, header_imgs=None, preview=""):
     summary_text = summary_text if summary_text and summary_text.strip() else "Pas de récap aujourd'hui."
     news, top_performers, organized_games, upcoming_games = news or [], top_performers or [], organized_games or [], upcoming_games or []
     teams, links, videos = teams or {}, links or {}, videos or {}
@@ -361,12 +361,16 @@ def render_email(summary_text, news, top_performers=None, games=None, organized_
     body += f'''<tr><td style="padding:24px 20px 30px"><div style="border-top:1px solid {LINE};padding-top:18px;font-family:{SANS};font-size:11.5px;color:{MUTED};line-height:1.6">
       Scores ESPN · vidéos chaîne NBA · actus Trashtalk et The Athletic · récap rédigé par Claude</div></td></tr>'''
 
+    # Texte d'aperçu, invisible dans le mail ; la suite d'espaces empêche la messagerie d'y ajouter le début du mail
+    hidden = (f'<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:{BG};opacity:0">'
+              f'{_e(preview)}{"&#847;&zwnj;&nbsp;" * 80}</div>') if preview else ""
+
     return _outlook_lock(f'''<!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
 <title>Le récap NBA</title></head>
-<body style="margin:0;padding:0;background:{BG}">
+<body style="margin:0;padding:0;background:{BG}">{hidden}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:{BG}"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:{BG};color:{TEXT}">
 {body}
