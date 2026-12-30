@@ -15,9 +15,11 @@ def paris(day, h, m=0):
 class Night:
     """games : [(nom, début, fin ou None si jamais fini, détail final)]"""
 
-    def __init__(self, start, games, sent=False, down=False, postponed=()):
+    def __init__(self, start, games, sent=False, down=False, postponed=(), recap=None):
         self.clock, self.games, self.down, self.postponed = start, games, down, postponed
         w.read_games, w.buzzer = self.read, self.buzzer
+        # recap : l'heure de parution du résumé Trashtalk ; par défaut, il est déjà là
+        w.trashtalk_recap = lambda day: "Résumé" if recap is None or self.clock >= recap else None
         self.gate = w.Gate(sent, now=lambda: self.clock, sleep=self.sleep)
 
     def sleep(self, seconds):
@@ -42,6 +44,38 @@ class TestGate(unittest.TestCase):
         n = Night(paris(30, 3), [("A", paris(30, 1), paris(30, 3, 30), "Final"), ("B", paris(30, 4, 30), paris(30, 7, 10), "Final")])
         self.assertEqual(n.gate.run(), "go")
         self.assertEqual(n.clock, paris(30, 7, 40))
+
+    def test_attend_le_resume_trashtalk(self):
+        n = Night(paris(30, 3), [("B", paris(30, 4, 30), paris(30, 7, 10), "Final")], recap=paris(30, 7, 54))
+        self.assertEqual(n.gate.run(), "go")
+        self.assertEqual(n.clock, paris(30, 7, 55))
+        self.assertIn("trouvé", n.gate.summary)
+
+    def test_relais_pendant_l_attente_de_trashtalk(self):
+        n = Night(paris(30, 3), [("B", paris(30, 4, 30), paris(30, 7, 10), "Final")], recap=paris(30, 8, 40))
+        self.assertEqual(n.gate.run(), "relay")
+        n.gate = w.Gate(False, now=lambda: n.clock, sleep=n.sleep)
+        self.assertEqual(n.gate.run(), "go")
+        self.assertLess(n.clock, paris(30, 8, 45))
+
+    def test_sans_resume_trashtalk_part_a_8h45(self):
+        n = Night(paris(30, 4), [("B", paris(30, 4, 30), paris(30, 7, 10), "Final")], recap=paris(30, 9, 30))
+        self.assertEqual(n.gate.run(), "go")
+        self.assertEqual(n.clock, paris(30, 8, 45))
+
+    def test_match_tres_tardif_n_attend_plus(self):
+        n = Night(paris(30, 5), [("B", paris(30, 5), paris(30, 8, 40), "Final/3OT")], recap=paris(30, 11))
+        self.assertEqual(n.gate.run(), "go")
+        self.assertEqual(n.clock, paris(30, 9, 10))
+
+    def test_titres_trashtalk(self):
+        item = "<item><title><![CDATA[%s]]></title><pubDate>Tue, 29 Dec 2026 07:54:36 GMT</pubDate></item>"
+        day = paris(29, 8).date()
+        for title in ("Résumé de la nuit NBA : Rudy Gobert", "Résumé NBA de la nuit : Boston", "Résumé de la nuit en NBA : Orlando", "Résumé NBA : Trey Murphy III"):
+            self.assertEqual(w.find_recap(item % title, day), title)
+        for title in ("Programme NBA : ce soir", "La nuit des Français en NBA", "Résumé de la nuit WNBA"):
+            self.assertIsNone(w.find_recap(item % title, day))
+        self.assertIsNone(w.find_recap(item % "Résumé NBA de la nuit", paris(30, 8).date()))
 
     def test_double_prolongation(self):
         n = Night(paris(30, 4), [("A", paris(30, 5), paris(30, 8, 5), "Final/2OT")])

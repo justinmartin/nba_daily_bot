@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Le déclencheur du récap : attend la fin du dernier match de la nuit, puis 30 minutes, le temps que les récits
-et les vidéos sortent. Prolongations, match retardé ou reporté : c'est le tableau d'ESPN qui décide, pas l'horloge.
+et les vidéos sortent, puis le résumé de la nuit de Trashtalk (jusqu'à 8 h 45). Prolongations, match retardé ou reporté : c'est le tableau d'ESPN qui décide, pas l'horloge.
 
 Écrit dans $GITHUB_OUTPUT :
   go=true     le récap peut partir
@@ -12,9 +12,12 @@ Bibliothèque standard seulement : tourne avant l'installation des dépendances.
 """
 import json
 import os
+import re
 import time
+import unicodedata
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -24,6 +27,9 @@ API = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/"
 AFTER_BUZZER = timedelta(minutes=30)
 EARLIEST = (6, 30)     # jamais de mail avant 6 h 30, même si la nuit finit tôt
 DEFAULT = (7, 40)      # pas de match (mail du programme) ou ESPN muet
+# Résumé de la nuit de Trashtalk : 47 parus en novembre et décembre 2026, médiane 7 h 52, 41 avant 8 h 45
+TRASHTALK_RSS = "https://trashtalk.co/feed/"
+TRASHTALK_UNTIL = (8, 45)
 LATEST = (10, 30)      # garde-fou : on n'attend pas un match au-delà
 FIRST_CHECK = timedelta(hours=2)    # un match dure 2 h 30 environ : inutile de regarder avant
 POLL = 180             # secondes entre deux coups d'œil
@@ -64,6 +70,27 @@ def buzzer(game):
         return None
 
 
+def trashtalk_recap(day):
+    """Le titre du résumé de la nuit paru le matin de `day`, ou None."""
+    request = urllib.request.Request(TRASHTALK_RSS, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return find_recap(response.read().decode("utf-8", "replace"), day)
+
+
+def find_recap(xml, day):
+    for item in xml.split("<item>")[1:]:
+        title = re.search(r"<title>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*</title>", item)
+        pub = re.search(r"<pubDate>([^<]+)</pubDate>", item)
+        if not (title and pub):
+            continue
+        plain = unicodedata.normalize("NFD", title.group(1)).encode("ascii", "ignore").decode().lower()
+        # Leur flux donne l'heure de Paris en l'étiquetant GMT : la date lue telle quelle est la bonne
+        if re.match(r"resume (nba|de la nuit)\b", plain) and "wnba" not in plain \
+                and parsedate_to_datetime(pub.group(1)).date() == day:
+            return title.group(1).strip()
+    return None
+
+
 def at(day, clock):
     return datetime(day.year, day.month, day.day, *clock, tzinfo=PARIS)
 
@@ -90,6 +117,24 @@ class Gate:
         if delay > 0:
             self.sleep(delay)
         return moment <= limit
+
+    def wait_trashtalk(self):
+        """Attend le résumé de Trashtalk ; à 8 h 45 le mail part sans lui."""
+        until = at(self.day, TRASHTALK_UNTIL)
+        while True:
+            try:
+                title = trashtalk_recap(self.day)
+            except Exception as e:
+                print(f"⚠️ Flux Trashtalk illisible : {e}", flush=True)
+                title = None
+            if title:
+                self.summary += f" Résumé Trashtalk trouvé à {hm(self.now())} : {title}"
+                return "go"
+            if self.now() >= until:
+                self.summary += f" Pas de résumé Trashtalk à {hm(self.now())} : envoi sans lui."
+                return "go"
+            if not self.wait_until(min(self.now() + timedelta(seconds=POLL), until)):
+                return "relay"
 
     def run(self):
         """« go », « relay » ou « stop »."""
@@ -125,9 +170,9 @@ class Gate:
                 go_at = max(end + AFTER_BUZZER, earliest)
                 extra = " après prolongation" if "OT" in last["detail"] else ""
                 self.summary = (f"🏁 Dernier match : {last['name']}, terminé à {hm(end)}{extra}. "
-                                f"{len(ends)} match(s) joué(s). Récap lancé à {hm(max(go_at, self.now()))}.")
+                                f"{len(ends)} match(s) joué(s). Récap prêt à partir à {hm(max(go_at, self.now()))}.")
                 print(self.summary, flush=True)
-                return "go" if self.wait_until(go_at) else "relay"
+                return self.wait_trashtalk() if self.wait_until(go_at) else "relay"
             else:
                 left = [g for g in games if not g["over"]]
                 if self.now() >= latest:

@@ -110,7 +110,7 @@ def trashtalk_items(hours=20):
     return items
 
 
-GENERIC = re.compile(r"^(resume (nba )?de la nuit|programme nba|la nuit des francais)")
+GENERIC = re.compile(r"^(resume (nba|de la nuit)|programme nba|la nuit des francais)")
 
 
 def night_items(items, game_date):
@@ -140,7 +140,7 @@ def trashtalk_for_game(items, winner, loser, w_score, l_score):
 
 def trashtalk_nightly(items):
     for it in items:
-        if re.match(r"resume (nba )?de la nuit", norm(it["title"])):
+        if re.match(r"resume (nba|de la nuit)\b", norm(it["title"])) and "wnba" not in norm(it["title"]):
             return {"title": it["title"], "link": it["link"]}
     return None
 

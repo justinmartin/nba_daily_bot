@@ -2,7 +2,7 @@ name: 🏀 NBA Daily Newsletter
 
 on:
   schedule:
-    # Objectif : le mail part 30 min après la fin du dernier match de la nuit (scripts/wait_games.py).
+    # Objectif : le mail part après le dernier match de la nuit, dès que les récits sont parus (scripts/wait_games.py).
     # Les tâches planifiées de GitHub partent avec des heures de retard le matin (4 à 6 h constatées), mais à
     # l'heure le soir. Le run du soir surveille donc les matchs sur place, puis se relance lui-même (« relais » : un
     # lancement manuel démarre tout de suite) avant la limite de 6 h de GitHub. Ceux du matin : filet de sécurité.
@@ -45,7 +45,7 @@ jobs:
       - name: 📥 Checkout repository
         uses: actions/checkout@v5
 
-      - name: 🏁 Attendre la fin du dernier match, puis 30 min
+      - name: 🏁 Attendre la fin du dernier match, puis les récits
         id: gate
         env:
           MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.relay }}
